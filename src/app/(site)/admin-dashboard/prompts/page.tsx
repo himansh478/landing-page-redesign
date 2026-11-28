@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import NextLink from 'next/link';
 import {
   Loader2, AlertTriangle, Plus, Trash2, Upload, ImageIcon,
-  Film, ArrowLeft, Eye, EyeOff, X, CheckCircle2, ExternalLink,
+  Film, ArrowLeft, Eye, EyeOff, X, CheckCircle2, ExternalLink, Lock, Key,
 } from 'lucide-react';
 import { checkAdminAuth } from '@/app/actions/auth';
 import { AdminGate } from '@/components/admin/AdminGate';
@@ -25,6 +25,7 @@ function PromptForm({ onCreated }: { onCreated: () => void }) {
   const [kind, setKind] = useState<PromptKind>('photo');
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
+  const [accessCode, setAccessCode] = useState('');
   const [uploads, setUploads] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -38,6 +39,7 @@ function PromptForm({ onCreated }: { onCreated: () => void }) {
   const reset = () => {
     setTitle('');
     setPrompt('');
+    setAccessCode('');
     setUploads('');
     setFile(null);
     setProgress(0);
@@ -66,6 +68,7 @@ function PromptForm({ onCreated }: { onCreated: () => void }) {
         kind,
         title,
         prompt,
+        accessCode: accessCode.trim() || undefined,
         uploads: uploads.split('\n'),
         mediaType,
         mediaUrl: res.secure_url,
@@ -152,6 +155,26 @@ function PromptForm({ onCreated }: { onCreated: () => void }) {
         />
       </div>
 
+      <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-4 space-y-1.5">
+        <label className="flex items-center gap-1.5 text-xs font-bold text-amber-900 uppercase tracking-wider" htmlFor="p-code">
+          <Lock className="w-3.5 h-3.5 text-amber-600" />
+          Prompt Lock Code <span className="normal-case font-medium text-amber-700">(Optional — lock prompt behind a secret code)</span>
+        </label>
+        <div className="relative">
+          <input
+            id="p-code"
+            type="text"
+            value={accessCode}
+            onChange={(e) => setAccessCode(e.target.value)}
+            placeholder="e.g. VIP2026 or 7890 (leave empty for public prompt)"
+            className={`${inputClass} bg-white`}
+          />
+        </div>
+        <p className="text-[12px] text-amber-800">
+          Agar aap yahan code set karenge, to users ko video to dikhegi lekin prompt dekhne ke liye yahi code enter karna hoga.
+        </p>
+      </div>
+
       {err && (
         <p className="text-red-600 text-sm flex items-start gap-1.5">
           <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" /> {err}
@@ -217,6 +240,11 @@ function PromptRow({ item, onChanged }: { item: PromptItem; onChanged: () => voi
           <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${item.kind === 'photo' ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-50 text-amber-700'}`}>
             {item.kind}
           </span>
+          {item.accessCode && (
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 flex items-center gap-1">
+              <Key className="w-2.5 h-2.5" /> Code: {item.accessCode}
+            </span>
+          )}
           {!item.published && <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-500">Hidden</span>}
         </div>
         <p className="font-bold text-slate-900 truncate">{item.title}</p>

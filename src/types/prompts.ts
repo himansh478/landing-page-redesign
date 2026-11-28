@@ -5,6 +5,10 @@ export interface PromptItem {
   kind: PromptKind;
   title: string;
   prompt: string;
+  /** Optional secret code to lock/unlock this prompt */
+  accessCode?: string;
+  /** Indicates whether this prompt is protected by a code */
+  isLocked?: boolean;
   /** What to upload alongside the prompt */
   uploads: string[];
   media: {
@@ -18,3 +22,4 @@ export interface PromptItem {
   };
   published?: boolean;
 }
+

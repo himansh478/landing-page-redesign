@@ -9,6 +9,7 @@ create table if not exists prompts (
   kind text not null check (kind in ('photo', 'video')),   -- which page it shows on
   title text not null,
   prompt text not null,                                     -- the prompt text people copy
+  access_code text,                                         -- optional secret code to lock prompt view
   uploads text[] not null default '{}',                     -- "upload with the prompt" checklist
   media_type text not null check (media_type in ('image', 'video')),
   media_url text not null,                                  -- public Cloudinary URL of the result
