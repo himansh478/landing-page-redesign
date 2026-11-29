@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import NextLink from 'next/link';
 import {
   Loader2, AlertTriangle, Plus, Trash2, Upload, ImageIcon,
-  Film, ArrowLeft, Eye, EyeOff, X, CheckCircle2, ExternalLink, Lock, Key,
+  Film, ArrowLeft, Eye, EyeOff, X, CheckCircle2, ExternalLink, Lock, Key, Link2,
 } from 'lucide-react';
 import { checkAdminAuth } from '@/app/actions/auth';
 import { AdminGate } from '@/components/admin/AdminGate';
@@ -21,12 +21,25 @@ const inputClass =
 // Cloudinary renders a frame of a video when asked for the .jpg of it.
 const posterFor = (videoUrl: string) => videoUrl.replace(/\.[a-z0-9]+$/i, '.jpg');
 
+// Convert Google Drive share links for images to direct CDN links when possible.
+function normalizeMediaLink(raw: string, mediaType: 'image' | 'video'): string {
+  const url = raw.trim();
+  const driveMatch = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]+)/);
+  if (driveMatch && mediaType === 'image') {
+    return `https://lh3.googleusercontent.com/d/${driveMatch[1]}`;
+  }
+  return url;
+}
+
 function PromptForm({ onCreated }: { onCreated: () => void }) {
   const [kind, setKind] = useState<PromptKind>('photo');
+  const [sourceMode, setSourceMode] = useState<'link' | 'upload'>('link');
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [accessCode, setAccessCode] = useState('');
   const [uploads, setUploads] = useState('');
+  const [mediaUrl, setMediaUrl] = useState('');
+  const [posterUrl, setPosterUrl] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -41,6 +54,8 @@ function PromptForm({ onCreated }: { onCreated: () => void }) {
     setPrompt('');
     setAccessCode('');
     setUploads('');
+    setMediaUrl('');
+    setPosterUrl('');
     setFile(null);
     setProgress(0);
     if (fileRef.current) fileRef.current.value = '';
@@ -50,8 +65,49 @@ function PromptForm({ onCreated }: { onCreated: () => void }) {
     e.preventDefault();
     setErr(null);
     setDone(false);
-    if (!title.trim() || !prompt.trim() || !file) {
-      setErr('Title, prompt and the result file are required.');
+
+    if (!title.trim() || !prompt.trim()) {
+      setErr('Title and prompt are required.');
+      return;
+    }
+
+    if (sourceMode === 'link') {
+      const normalizedUrl = normalizeMediaLink(mediaUrl, mediaType);
+      if (!normalizedUrl) {
+        setErr(`Please paste the ${mediaType} link.`);
+        return;
+      }
+      if (!/^https?:\/\//i.test(normalizedUrl)) {
+        setErr('Link must start with https:// or http://');
+        return;
+      }
+
+      setUploading(true);
+      try {
+        const saved = await createPrompt({
+          kind,
+          title,
+          prompt,
+          accessCode: accessCode.trim() || undefined,
+          uploads: uploads.split('\n'),
+          mediaType,
+          mediaUrl: normalizedUrl,
+          posterUrl: mediaType === 'video' && posterUrl.trim() ? normalizeMediaLink(posterUrl, 'image') : undefined,
+        });
+        if (!saved.success) throw new Error(saved.error || 'Could not save the prompt.');
+        setDone(true);
+        reset();
+        onCreated();
+      } catch (e: unknown) {
+        setErr(e instanceof Error ? e.message : 'Save failed.');
+      } finally {
+        setUploading(false);
+      }
+      return;
+    }
+
+    if (!file) {
+      setErr('Result file is required.');
       return;
     }
     const isVideo = file.type.startsWith('video/');
@@ -115,18 +171,111 @@ function PromptForm({ onCreated }: { onCreated: () => void }) {
         <input id="p-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. REBEL — Cinematic Character Poster" className={inputClass} />
       </div>
 
-      <div>
-        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5" htmlFor="p-file">
-          Result {mediaType === 'image' ? 'image' : 'video'} * <span className="normal-case font-medium text-slate-400">(max {mediaType === 'image' ? '10' : '100'}MB)</span>
-        </label>
-        <input
-          id="p-file"
-          ref={fileRef}
-          type="file"
-          accept={mediaType === 'image' ? 'image/jpeg,image/png,image/webp' : 'video/mp4,video/quicktime,video/webm'}
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          className="block w-full text-sm text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:text-indigo-700 file:font-semibold"
-        />
+      <div className="space-y-3 bg-slate-50/70 border border-slate-200 rounded-2xl p-4">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">
+            Result {mediaType === 'image' ? 'image' : 'video'} *
+          </span>
+          <div className="inline-flex bg-slate-200/80 p-0.5 rounded-lg text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setSourceMode('link')}
+              className={`px-3 py-1.5 rounded-md flex items-center gap-1.5 transition-colors ${
+                sourceMode === 'link' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              Paste Link (No Limit)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceMode('upload')}
+              className={`px-3 py-1.5 rounded-md flex items-center gap-1.5 transition-colors ${
+                sourceMode === 'upload' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Upload (Cloudinary)
+            </button>
+          </div>
+        </div>
+
+        {sourceMode === 'link' ? (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1" htmlFor="p-media-url">
+                Direct {mediaType === 'image' ? 'Image' : 'Video'} URL *
+              </label>
+              <input
+                id="p-media-url"
+                type="url"
+                value={mediaUrl}
+                onChange={(e) => setMediaUrl(e.target.value)}
+                placeholder={
+                  mediaType === 'image'
+                    ? 'https://... (direct image URL ya Google Drive image link)'
+                    : 'https://... (direct .mp4 / R2 / CDN / Supabase Storage URL)'
+                }
+                className={`${inputClass} bg-white`}
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                Direct link browser me load hoga — isse Cloudinary aur Vercel ki limit bilkul use nahi hogi.
+              </p>
+            </div>
+
+            {mediaType === 'video' && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1" htmlFor="p-poster-url">
+                  Video Thumbnail / Poster URL <span className="normal-case font-medium text-slate-400">(optional)</span>
+                </label>
+                <input
+                  id="p-poster-url"
+                  type="url"
+                  value={posterUrl}
+                  onChange={(e) => setPosterUrl(e.target.value)}
+                  placeholder="https://... (optional thumbnail image URL)"
+                  className={`${inputClass} bg-white`}
+                />
+              </div>
+            )}
+
+            {mediaUrl.trim() && /^https?:\/\//i.test(mediaUrl.trim()) && (
+              <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-900 max-w-[180px]">
+                {mediaType === 'video' ? (
+                  <video
+                    src={normalizeMediaLink(mediaUrl, 'video')}
+                    poster={posterUrl.trim() ? normalizeMediaLink(posterUrl, 'image') : undefined}
+                    controls
+                    muted
+                    playsInline
+                    className="w-full aspect-[9/16] object-cover"
+                  />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={normalizeMediaLink(mediaUrl, 'image')}
+                    alt="Preview"
+                    className="w-full aspect-[2/3] object-cover"
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div>
+            <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5" htmlFor="p-file">
+              Select file <span className="normal-case font-medium text-slate-400">(max {mediaType === 'image' ? '10' : '100'}MB)</span>
+            </label>
+            <input
+              id="p-file"
+              ref={fileRef}
+              type="file"
+              accept={mediaType === 'image' ? 'image/jpeg,image/png,image/webp' : 'video/mp4,video/quicktime,video/webm'}
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              className="block w-full text-sm text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:text-indigo-700 file:font-semibold"
+            />
+          </div>
+        )}
       </div>
 
       <div>

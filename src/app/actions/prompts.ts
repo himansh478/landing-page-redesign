@@ -116,6 +116,15 @@ export async function listPromptsAdmin(): Promise<{ items: PromptItem[]; error?:
   return { items: (data as PromptRow[]).map((r) => toItem(r, true)) };
 }
 
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 export async function createPrompt(input: {
   kind: PromptKind;
   title: string;
@@ -132,10 +141,13 @@ export async function createPrompt(input: {
   await requireAdmin();
   const title = input.title.trim();
   const prompt = input.prompt.trim();
+  const mediaUrl = input.mediaUrl.trim();
+  const posterUrl = input.posterUrl?.trim() || undefined;
   const accessCode = (input.accessCode || '').trim();
-  if (!title || !prompt || !input.mediaUrl) return { success: false, error: 'Title, prompt and media are required.' };
+  if (!title || !prompt || !mediaUrl) return { success: false, error: 'Title, prompt and media are required.' };
   if (!['photo', 'video'].includes(input.kind)) return { success: false, error: 'Invalid prompt type.' };
-  if (!/^https:\/\/res\.cloudinary\.com\//.test(input.mediaUrl)) return { success: false, error: 'Media must be uploaded to Cloudinary.' };
+  if (!isValidHttpUrl(mediaUrl)) return { success: false, error: 'Media URL must be a valid https:// or http:// link.' };
+  if (posterUrl && !isValidHttpUrl(posterUrl)) return { success: false, error: 'Poster URL must be a valid https:// or http:// link.' };
 
   const insertPayload: Record<string, unknown> = {
     kind: input.kind,
@@ -143,9 +155,9 @@ export async function createPrompt(input: {
     prompt,
     uploads: input.uploads.map((u) => u.trim()).filter(Boolean),
     media_type: input.mediaType,
-    media_url: input.mediaUrl,
+    media_url: mediaUrl,
     media_public_id: input.mediaPublicId ?? null,
-    poster_url: input.posterUrl ?? null,
+    poster_url: posterUrl ?? null,
     width: input.width ?? null,
     height: input.height ?? null,
     published: true,
